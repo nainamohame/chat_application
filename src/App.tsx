@@ -1,5 +1,5 @@
 
-import AnimatedLoginRegister from './views/Login'
+import AnimatedLoginRegister from './pages/Login'
 
 function App() {
   return (

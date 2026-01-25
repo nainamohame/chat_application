@@ -2,6 +2,8 @@ import React, { useState, useRef, useEffect, } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import type { Variants } from 'framer-motion';
 import { Mail, Lock, User, Eye, EyeOff, Github, Chrome, Facebook, Linkedin, ArrowRight, Sparkles, Check, X, RefreshCw, } from 'lucide-react';
+import { useMutation } from '@tanstack/react-query';
+import { registerUser } from '../services/authApi';
 
 type VerificationStatus = 'idle' | 'success' | 'error';
 
@@ -13,6 +15,15 @@ interface FormData {
 }
 
 const AnimatedLoginRegister: React.FC = () => {
+    const { mutate: resigterLogin, isPending, isError, error } = useMutation({
+        mutationFn: registerUser,
+        onSuccess: (data) => {
+            console.log(data)
+        },
+        onError: (err: unknown) => {
+            console.error("error", err)
+        }
+    })
     const [isLogin, setIsLogin] = useState<boolean>(true);
     const [showPassword, setShowPassword] = useState<boolean>(false);
     const [showConfirmPassword, setShowConfirmPassword] = useState<boolean>(false);
@@ -72,31 +83,25 @@ const AnimatedLoginRegister: React.FC = () => {
         }
     };
 
-    const handleOtpKeyDown = (
-        index: number,
-        e: KeyboardEvent<HTMLInputElement>
-    ) => {
+    const handleOtpKeyDown = (index: number, e: KeyboardEvent<HTMLInputElement>) => {
         if (e.key === 'Backspace' && !otp[index] && index > 0) {
             otpRefs.current[index - 1]?.focus();
         }
     };
 
-    const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
+    const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        setIsLoading(true);
+        if (isLogin) {
 
-        setTimeout(() => {
-            setIsLoading(false);
+        }
+        else {
+            resigterLogin({
+                name: formData?.name,
+                email: formData?.email,
+                password: formData?.password
+            })
 
-            if (!isLogin) {
-                setShowOtpModal(true);
-                setOtpTimer(60);
-                setCanResend(false);
-                console.log('OTP sent to:', formData.email);
-            } else {
-                console.log('Login successful:', formData);
-            }
-        }, 2000);
+        }
     };
 
     const handleOtpSubmit = () => {
@@ -656,7 +661,7 @@ const AnimatedLoginRegister: React.FC = () => {
                                     {otp.map((digit, index) => (
                                         <motion.input
                                             key={index}
-                                            ref={(el) => (otpRefs.current[index] = el)}
+                                            ref={(el: any) => (otpRefs.current[index] = el)}
                                             type="text"
                                             maxLength={1}
                                             value={digit}
