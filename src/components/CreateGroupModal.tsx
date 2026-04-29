@@ -71,8 +71,8 @@ const CreateGroupModal = ({ open, onClose }: Props) => {
                         initial={{ scale: 0.95, opacity: 0, y: 20 }}
                         animate={{ scale: 1, opacity: 1, y: 0 }}
                         exit={{ scale: 0.95, opacity: 0, y: 20 }}
-                        className="bg-white rounded-2xl p-6 max-w-lg w-full shadow-2xl flex flex-col"
-                        style={{ height: "min(80vh, 640px)" }}
+                        className="bg-white rounded-2xl p-4 md:p-6 max-w-lg w-full shadow-2xl flex flex-col"
+                        style={{ height: "min(85dvh, 640px)" }}
                     >
                         <div className="flex items-center justify-between mb-4">
                             <div className="flex items-center gap-2">

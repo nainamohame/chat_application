@@ -91,7 +91,7 @@ const ConversationList = () => {
         });
 
     return (
-        <aside className="w-80 border-r border-gray-200 bg-white flex flex-col">
+        <aside className="w-full md:border-r border-gray-200 bg-white flex flex-col h-full">
             <div className="p-4 border-b border-gray-200">
                 <div className="flex items-center justify-between mb-3">
                     <h1 className="text-lg font-bold text-gray-800">Chats</h1>

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
-import { Send, Settings, Users } from "lucide-react";
+import { ArrowLeft, Send, Settings, Users } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuthStore } from "../store/authStore";
 import { useConversation, conversationsKey } from "../hooks/useConversations";
@@ -33,6 +34,7 @@ const initials = (name: string) =>
 
 const ChatWindow = ({ conversationId, onLeave }: Props) => {
     const me = useAuthStore((s) => s.user);
+    const navigate = useNavigate();
     const qc = useQueryClient();
     const { data: conv } = useConversation(conversationId);
     const { data: messages, isLoading } = useMessages(conversationId);
@@ -173,9 +175,16 @@ const ChatWindow = ({ conversationId, onLeave }: Props) => {
 
     return (
         <section className="flex-1 flex flex-col bg-gradient-to-br from-blue-50 to-white">
-            <header className="px-6 py-4 border-b border-gray-200 bg-white flex items-center gap-3">
+            <header className="px-3 md:px-6 py-3 md:py-4 border-b border-gray-200 bg-white flex items-center gap-2 md:gap-3">
+                <button
+                    onClick={() => navigate("/chat")}
+                    className="md:hidden p-2 -ml-1 rounded-lg hover:bg-gray-100 text-gray-600"
+                    aria-label="Back to chats"
+                >
+                    <ArrowLeft className="w-5 h-5" />
+                </button>
                 <div
-                    className={`w-10 h-10 rounded-full flex items-center justify-center text-white font-semibold ${isGroup
+                    className={`w-10 h-10 rounded-full flex items-center justify-center text-white font-semibold flex-shrink-0 ${isGroup
                         ? "bg-gradient-to-br from-purple-400 to-purple-600"
                         : "bg-gradient-to-br from-blue-400 to-blue-600"
                         }`}

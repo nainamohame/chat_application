@@ -34,24 +34,32 @@ const Chat = () => {
     }, [navigate]);
 
     return (
-        <div className="h-screen flex bg-gray-50">
-            <ConversationList />
-            {activeId ? (
-                <ChatWindow
-                    conversationId={activeId}
-                    onLeave={() => navigate("/chat", { replace: true })}
-                />
-            ) : (
-                <div className="flex-1 flex items-center justify-center bg-gradient-to-br from-blue-50 to-white">
-                    <div className="text-center">
-                        <MessageCircle className="w-16 h-16 mx-auto text-blue-400 mb-3" />
-                        <p className="text-gray-600 font-semibold">Pick a conversation</p>
-                        <p className="text-sm text-gray-500">
-                            Select a chat on the left or start a new one.
-                        </p>
+        <div className="h-dvh md:h-screen flex bg-gray-50 overflow-hidden">
+            <div
+                className={`${activeId ? "hidden md:flex" : "flex"} w-full md:w-80 flex-shrink-0`}
+            >
+                <ConversationList />
+            </div>
+            <div
+                className={`${activeId ? "flex" : "hidden md:flex"} flex-1 min-w-0`}
+            >
+                {activeId ? (
+                    <ChatWindow
+                        conversationId={activeId}
+                        onLeave={() => navigate("/chat", { replace: true })}
+                    />
+                ) : (
+                    <div className="flex-1 flex items-center justify-center bg-gradient-to-br from-blue-50 to-white">
+                        <div className="text-center">
+                            <MessageCircle className="w-16 h-16 mx-auto text-blue-400 mb-3" />
+                            <p className="text-gray-600 font-semibold">Pick a conversation</p>
+                            <p className="text-sm text-gray-500">
+                                Select a chat on the left or start a new one.
+                            </p>
+                        </div>
                     </div>
-                </div>
-            )}
+                )}
+            </div>
         </div>
     );
 };

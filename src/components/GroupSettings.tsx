@@ -110,8 +110,8 @@ const GroupSettings = ({ open, onClose, conversationId, onLeave }: Props) => {
                         initial={{ scale: 0.95, opacity: 0 }}
                         animate={{ scale: 1, opacity: 1 }}
                         exit={{ scale: 0.95, opacity: 0 }}
-                        className="bg-white rounded-2xl p-6 max-w-md w-full shadow-2xl flex flex-col"
-                        style={{ maxHeight: "min(85vh, 720px)" }}
+                        className="bg-white rounded-2xl p-4 md:p-6 max-w-md w-full shadow-2xl flex flex-col"
+                        style={{ maxHeight: "min(85dvh, 720px)" }}
                     >
                         <div className="flex items-center justify-between mb-4">
                             <h2 className="text-xl font-bold text-gray-800">Group settings</h2>
@@ -205,7 +205,7 @@ const GroupSettings = ({ open, onClose, conversationId, onLeave }: Props) => {
                                 </div>
                             </div>
                         ) : (
-                            <div className="flex-1 overflow-y-auto -mx-6 px-6 mb-3">
+                            <div className="flex-1 overflow-y-auto -mx-4 md:-mx-6 px-4 md:px-6 mb-3">
                                 {conv?.members.map((m) => (
                                     <div
                                         key={m.user_id}

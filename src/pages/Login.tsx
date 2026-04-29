@@ -313,9 +313,9 @@ const AnimatedLoginRegister: React.FC = () => {
                     variants={containerVariants}
                     initial="hidden"
                     animate="visible"
-                    className="relative w-full max-w-5xl h-[600px] bg-white/95 backdrop-blur-xl rounded-3xl shadow-2xl overflow-hidden flex border border-white/30"
+                    className="relative w-full max-w-5xl h-auto md:h-[600px] bg-white/95 backdrop-blur-xl rounded-3xl shadow-2xl overflow-hidden flex border border-white/30"
                 >
-                    {/* Animated Panel */}
+                    {/* Animated Panel — desktop only; on mobile we render an inline switch link */}
                     <motion.div
                         variants={panelVariants}
                         animate={getCurrentVariant()}
@@ -325,7 +325,7 @@ const AnimatedLoginRegister: React.FC = () => {
                             zIndex: 10,
                             left: isLogin && !isTransitioning ? 0 : isTransitioning ? 0 : '50%',
                         }}
-                        className="flex flex-col justify-center items-center p-10 text-white bg-gradient-to-br from-blue-500 via-blue-600 to-blue-600 shadow-2xl relative overflow-hidden"
+                        className="hidden md:flex flex-col justify-center items-center p-10 text-white bg-gradient-to-br from-blue-500 via-blue-600 to-blue-600 shadow-2xl relative overflow-hidden"
                     >
                         <div className="absolute inset-0 opacity-20">
                             <motion.div
@@ -445,7 +445,7 @@ const AnimatedLoginRegister: React.FC = () => {
 
                     {/* Form Section */}
                     <div className="w-full flex">
-                        <div className={`w-1/2 flex items-center justify-center p-8 z-0 transition-all duration-800 ${isLogin ? 'order-last' : 'order-first'} ${isTransitioning ? 'opacity-30' : 'opacity-100'}`}>
+                        <div className={`w-full md:w-1/2 flex items-center justify-center p-6 md:p-8 z-0 transition-all duration-800 ${isLogin ? 'md:order-last' : 'md:order-first'} ${isTransitioning ? 'opacity-30' : 'opacity-100'}`}>
                             <AnimatePresence mode="wait">
                                 {!isTransitioning && (
                                     <motion.form
@@ -604,6 +604,22 @@ const AnimatedLoginRegister: React.FC = () => {
                                             </span>
                                         </motion.button>
 
+                                        {/* Mobile-only switch link (replaces the animated panel button) */}
+                                        <motion.p
+                                            variants={itemVariants}
+                                            className="md:hidden text-center text-sm text-gray-600 mt-5"
+                                        >
+                                            {isLogin ? "Don't have an account? " : "Already have an account? "}
+                                            <button
+                                                type="button"
+                                                onClick={handleToggle}
+                                                disabled={isTransitioning}
+                                                className="text-blue-600 font-semibold hover:underline disabled:opacity-50"
+                                            >
+                                                {isLogin ? 'Register' : 'Sign In'}
+                                            </button>
+                                        </motion.p>
+
                                         {isLogin && (
                                             <motion.div variants={itemVariants} className="mt-8">
                                                 <div className="relative">
@@ -638,7 +654,7 @@ const AnimatedLoginRegister: React.FC = () => {
                             </AnimatePresence>
                         </div>
 
-                        <div className="w-1/2" />
+                        <div className="hidden md:block w-1/2" />
                     </div>
                 </motion.div>
             </div>
