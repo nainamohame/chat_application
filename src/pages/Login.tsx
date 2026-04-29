@@ -1,9 +1,10 @@
-import React, { useState, useRef, useEffect, } from 'react';
+import React, { useState, useRef, useEffect, type ChangeEvent, type KeyboardEvent } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import type { Variants } from 'framer-motion';
-import { Mail, Lock, User, Eye, EyeOff, Github, Chrome, Facebook, Linkedin, ArrowRight, Sparkles, Check, X, RefreshCw, } from 'lucide-react';
-import { useMutation } from '@tanstack/react-query';
-import { registerUser } from '../services/authApi';
+import { Mail, Lock, User, Eye, EyeOff, Github, Chrome, Facebook, Linkedin, ArrowRight, Sparkles, Check, X, RefreshCw } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { AxiosError } from 'axios';
+import { useLogin, useRegister, useResendOtp, useVerifyOtp } from '../hooks/useAuth';
 
 type VerificationStatus = 'idle' | 'success' | 'error';
 
@@ -15,15 +16,12 @@ interface FormData {
 }
 
 const AnimatedLoginRegister: React.FC = () => {
-    const { mutate: resigterLogin, isPending, isError, error } = useMutation({
-        mutationFn: registerUser,
-        onSuccess: (data) => {
-            console.log(data)
-        },
-        onError: (err: unknown) => {
-            console.error("error", err)
-        }
-    })
+    const navigate = useNavigate();
+    const registerMutation = useRegister();
+    const loginMutation = useLogin();
+    const verifyMutation = useVerifyOtp();
+    const resendMutation = useResendOtp();
+
     const [isLogin, setIsLogin] = useState<boolean>(true);
     const [showPassword, setShowPassword] = useState<boolean>(false);
     const [showConfirmPassword, setShowConfirmPassword] = useState<boolean>(false);
@@ -32,10 +30,9 @@ const AnimatedLoginRegister: React.FC = () => {
     const [otp, setOtp] = useState<string[]>(['', '', '', '', '', '']);
     const [otpTimer, setOtpTimer] = useState<number>(60);
     const [canResend, setCanResend] = useState<boolean>(false);
-    const [isVerifying, setIsVerifying] = useState<boolean>(false);
-    const [verificationStatus, setVerificationStatus] =
-        useState<VerificationStatus>('idle');
-    const [isLoading, setIsLoading] = useState<boolean>(false);
+    const [verificationStatus, setVerificationStatus] = useState<VerificationStatus>('idle');
+    const [formError, setFormError] = useState<string | null>(null);
+    const [otpError, setOtpError] = useState<string | null>(null);
 
     const [formData, setFormData] = useState<FormData>({
         name: '',
@@ -47,7 +44,7 @@ const AnimatedLoginRegister: React.FC = () => {
     const otpRefs = useRef<HTMLInputElement[]>([]);
 
     useEffect(() => {
-        let interval: number | undefined;
+        let interval: ReturnType<typeof setInterval> | undefined;
 
         if (showOtpModal && otpTimer > 0) {
             interval = setInterval(() => {
@@ -61,7 +58,7 @@ const AnimatedLoginRegister: React.FC = () => {
             }, 1000);
         }
 
-        return () => interval && clearInterval(interval);
+        return () => { if (interval) clearInterval(interval); };
     }, [showOtpModal, otpTimer]);
 
     const handleInputChange = (e: ChangeEvent<HTMLInputElement>) => {
@@ -69,14 +66,17 @@ const AnimatedLoginRegister: React.FC = () => {
             ...prev,
             [e.target.name]: e.target.value,
         }));
+        setFormError(null);
     };
 
     const handleOtpChange = (index: number, value: string) => {
         if (value.length > 1) return;
+        if (value && !/^\d$/.test(value)) return;
 
         const newOtp = [...otp];
         newOtp[index] = value;
         setOtp(newOtp);
+        setOtpError(null);
 
         if (value && index < 5) {
             otpRefs.current[index + 1]?.focus();
@@ -89,56 +89,112 @@ const AnimatedLoginRegister: React.FC = () => {
         }
     };
 
-    const handleSubmit = async (e: React.FormEvent) => {
+    const openOtpModal = () => {
+        setOtp(['', '', '', '', '', '']);
+        setOtpTimer(60);
+        setCanResend(false);
+        setVerificationStatus('idle');
+        setOtpError(null);
+        setShowOtpModal(true);
+    };
+
+    const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
+        setFormError(null);
+
         if (isLogin) {
-
-        }
-        else {
-            resigterLogin({
-                name: formData?.name,
-                email: formData?.email,
-                password: formData?.password
-            })
-
+            loginMutation.mutate(
+                { email: formData.email, password: formData.password },
+                {
+                    onSuccess: () => navigate('/chat'),
+                    onError: (err) => {
+                        const ax = err as AxiosError<{ message?: string; code?: string }>;
+                        if (ax.response?.data?.code === 'NOT_VERIFIED') {
+                            openOtpModal();
+                            return;
+                        }
+                        setFormError(
+                            ax.response?.data?.message ||
+                            (ax.message === 'Network Error'
+                                ? "Can't reach the server. Is the backend running?"
+                                : 'Login failed')
+                        );
+                    },
+                }
+            );
+        } else {
+            if (formData.password !== formData.confirmPassword) {
+                setFormError('Passwords do not match');
+                return;
+            }
+            if (formData.password.length < 6) {
+                setFormError('Password must be at least 6 characters');
+                return;
+            }
+            registerMutation.mutate(
+                {
+                    name: formData.name,
+                    email: formData.email,
+                    password: formData.password,
+                },
+                {
+                    onSuccess: () => openOtpModal(),
+                    onError: (err) => {
+                        const ax = err as AxiosError<{ message?: string }>;
+                        setFormError(ax.response?.data?.message || 'Registration failed');
+                    },
+                }
+            );
         }
     };
 
     const handleOtpSubmit = () => {
-        const otpCode = otp.join('');
-        if (otpCode.length !== 6) return;
+        const code = otp.join('');
+        if (code.length !== 6) return;
+        setOtpError(null);
 
-        setIsVerifying(true);
-
-        setTimeout(() => {
-            setIsVerifying(false);
-
-            if (Math.random() > 0.1) {
-                setVerificationStatus('success');
-                setTimeout(() => {
-                    setShowOtpModal(false);
-                    setVerificationStatus('idle');
-                    setOtp(['', '', '', '', '', '']);
-                }, 2000);
-            } else {
-                setVerificationStatus('error');
-                setTimeout(() => {
-                    setVerificationStatus('idle');
-                    setOtp(['', '', '', '', '', '']);
-                }, 2000);
+        verifyMutation.mutate(
+            { email: formData.email, code },
+            {
+                onSuccess: () => {
+                    setVerificationStatus('success');
+                    setTimeout(() => {
+                        setShowOtpModal(false);
+                        navigate('/chat');
+                    }, 900);
+                },
+                onError: (err) => {
+                    setVerificationStatus('error');
+                    const ax = err as AxiosError<{ message?: string }>;
+                    setOtpError(ax.response?.data?.message || 'Invalid code');
+                    setTimeout(() => {
+                        setVerificationStatus('idle');
+                        setOtp(['', '', '', '', '', '']);
+                        otpRefs.current[0]?.focus();
+                    }, 1200);
+                },
             }
-        }, 2000);
+        );
     };
 
     const handleResendOtp = () => {
-        setOtpTimer(60);
-        setCanResend(false);
-        setOtp(['', '', '', '', '', '']);
-        console.log('OTP resent to:', formData.email);
+        setOtpError(null);
+        resendMutation.mutate(formData.email, {
+            onSuccess: () => {
+                setOtpTimer(60);
+                setCanResend(false);
+                setOtp(['', '', '', '', '', '']);
+            },
+            onError: (err) => {
+                const ax = err as AxiosError<{ message?: string }>;
+                setOtpError(ax.response?.data?.message || 'Failed to resend');
+            },
+        });
     };
 
     const handleToggle = () => {
         setIsTransitioning(true);
+        setFormError(null);
         setTimeout(() => {
             setIsLogin((prev) => !prev);
             setTimeout(() => setIsTransitioning(false), 400);
@@ -160,54 +216,51 @@ const AnimatedLoginRegister: React.FC = () => {
         return isLogin ? 'login' : 'register';
     };
 
-    const formVariants = {
+    const formVariants: Variants = {
         hidden: { opacity: 0, x: isLogin ? 50 : -50 },
         visible: {
             opacity: 1,
             x: 0,
             transition: {
                 duration: 0.6,
-                ease: "easeOut",
-                staggerChildren: 0.1
-            }
+                ease: 'easeOut',
+                staggerChildren: 0.1,
+            },
         },
         exit: {
             opacity: 0,
             x: isLogin ? -50 : 50,
-            transition: { duration: 0.3 }
-        }
+            transition: { duration: 0.3 },
+        },
     };
 
-    const panelVariants = {
+    const panelVariants: Variants = {
         login: {
             x: 0,
             width: '50%',
-            borderRadius: isTransitioning ? "0px" : "0 200px 200px 0",
+            borderRadius: isTransitioning ? '0px' : '0 200px 200px 0',
             transition: {
-                x: { duration: 0.8, ease: [0.4, 0, 0.2, 1] },
-                width: { duration: 0.8, ease: [0.4, 0, 0.2, 1] },
-                borderRadius: { duration: 0.4, delay: isTransitioning ? 0 : 0.4 }
-            }
+                x: { duration: 0.8, ease: [0.4, 0, 0.2, 1] as [number, number, number, number] },
+                width: { duration: 0.8, ease: [0.4, 0, 0.2, 1] as [number, number, number, number] },
+                borderRadius: { duration: 0.4, delay: isTransitioning ? 0 : 0.4 },
+            },
         },
         register: {
             x: 0,
             width: '50%',
-            borderRadius: isTransitioning ? "0px" : "200px 0 0 200px",
+            borderRadius: isTransitioning ? '0px' : '200px 0 0 200px',
             transition: {
-                x: { duration: 0.8, ease: [0.4, 0, 0.2, 1] },
-                width: { duration: 0.8, ease: [0.4, 0, 0.2, 1] },
-                borderRadius: { duration: 0.4, delay: isTransitioning ? 0 : 0.4 }
-            }
+                x: { duration: 0.8, ease: [0.4, 0, 0.2, 1] as [number, number, number, number] },
+                width: { duration: 0.8, ease: [0.4, 0, 0.2, 1] as [number, number, number, number] },
+                borderRadius: { duration: 0.4, delay: isTransitioning ? 0 : 0.4 },
+            },
         },
         transitioning: {
             x: 0,
             width: '100%',
-            borderRadius: "0px",
-            transition: {
-                duration: 0.6,
-                ease: [0.4, 0, 0.2, 1]
-            }
-        }
+            borderRadius: '0px',
+            transition: { duration: 0.6, ease: [0.4, 0, 0.2, 1] as [number, number, number, number] },
+        },
     };
 
     const socialIcons: {
@@ -222,41 +275,35 @@ const AnimatedLoginRegister: React.FC = () => {
             { icon: Linkedin, color: 'hover:text-blue-700', bg: 'hover:bg-blue-50', shadow: 'hover:shadow-blue-200' },
         ];
 
+    const isSubmitting = isLogin ? loginMutation.isPending : registerMutation.isPending;
+    const isVerifying = verifyMutation.isPending;
+
     return (
         <>
             <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-100 via-blue-100 to-blue-100 p-6 relative overflow-hidden">
                 {/* Animated background elements */}
                 <div className="absolute inset-0 overflow-hidden">
                     <motion.div
-                        animate={{
-                            rotate: 360,
-                            scale: [1, 1.1, 1],
-                        }}
+                        animate={{ rotate: 360, scale: [1, 1.1, 1] }}
                         transition={{
-                            rotate: { duration: 20, repeat: Infinity, ease: "linear" },
-                            scale: { duration: 4, repeat: Infinity, ease: "easeInOut" }
+                            rotate: { duration: 20, repeat: Infinity, ease: 'linear' },
+                            scale: { duration: 4, repeat: Infinity, ease: 'easeInOut' },
                         }}
                         className="absolute -top-40 -left-40 w-80 h-80 bg-gradient-to-r from-blue-400/30 to-blue-400/30 rounded-full blur-3xl"
                     />
                     <motion.div
-                        animate={{
-                            rotate: -360,
-                            scale: [1, 1.2, 1],
-                        }}
+                        animate={{ rotate: -360, scale: [1, 1.2, 1] }}
                         transition={{
-                            rotate: { duration: 25, repeat: Infinity, ease: "linear" },
-                            scale: { duration: 5, repeat: Infinity, ease: "easeInOut" }
+                            rotate: { duration: 25, repeat: Infinity, ease: 'linear' },
+                            scale: { duration: 5, repeat: Infinity, ease: 'easeInOut' },
                         }}
                         className="absolute -bottom-40 -right-40 w-96 h-96 bg-gradient-to-r from-blue-400/30 to-blue-400/30 rounded-full blur-3xl"
                     />
                     <motion.div
-                        animate={{
-                            rotate: 180,
-                            scale: [1, 1.15, 1],
-                        }}
+                        animate={{ rotate: 180, scale: [1, 1.15, 1] }}
                         transition={{
-                            rotate: { duration: 30, repeat: Infinity, ease: "linear" },
-                            scale: { duration: 6, repeat: Infinity, ease: "easeInOut" }
+                            rotate: { duration: 30, repeat: Infinity, ease: 'linear' },
+                            scale: { duration: 6, repeat: Infinity, ease: 'easeInOut' },
                         }}
                         className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-72 h-72 bg-gradient-to-r from-blue-400/25 to-blue-400/25 rounded-full blur-3xl"
                     />
@@ -276,25 +323,24 @@ const AnimatedLoginRegister: React.FC = () => {
                             position: 'absolute',
                             height: '100%',
                             zIndex: 10,
-                            left: isLogin && !isTransitioning ? 0 : isTransitioning ? 0 : '50%'
+                            left: isLogin && !isTransitioning ? 0 : isTransitioning ? 0 : '50%',
                         }}
                         className="flex flex-col justify-center items-center p-10 text-white bg-gradient-to-br from-blue-500 via-blue-600 to-blue-600 shadow-2xl relative overflow-hidden"
                     >
-                        {/* Animated background pattern */}
                         <div className="absolute inset-0 opacity-20">
                             <motion.div
                                 animate={{ rotate: 360 }}
-                                transition={{ duration: 50, repeat: Infinity, ease: "linear" }}
+                                transition={{ duration: 50, repeat: Infinity, ease: 'linear' }}
                                 className="absolute top-10 left-10 w-32 h-32 border border-white/30 rounded-full"
                             />
                             <motion.div
                                 animate={{ rotate: -360 }}
-                                transition={{ duration: 40, repeat: Infinity, ease: "linear" }}
+                                transition={{ duration: 40, repeat: Infinity, ease: 'linear' }}
                                 className="absolute bottom-10 right-10 w-24 h-24 border border-white/20 rounded-full"
                             />
                             <motion.div
                                 animate={{ scale: [1, 1.2, 1] }}
-                                transition={{ duration: 8, repeat: Infinity, ease: "easeInOut" }}
+                                transition={{ duration: 8, repeat: Infinity, ease: 'easeInOut' }}
                                 className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-40 h-40 border border-white/10 rounded-full"
                             />
                         </div>
@@ -310,13 +356,10 @@ const AnimatedLoginRegister: React.FC = () => {
                                     className="text-center relative z-10"
                                 >
                                     <motion.div
-                                        animate={{
-                                            rotate: [0, 10, -10, 0],
-                                            scale: [1, 1.1, 1]
-                                        }}
+                                        animate={{ rotate: [0, 10, -10, 0], scale: [1, 1.1, 1] }}
                                         transition={{
-                                            rotate: { duration: 2, repeat: Infinity, ease: "easeInOut" },
-                                            scale: { duration: 3, repeat: Infinity, ease: "easeInOut" }
+                                            rotate: { duration: 2, repeat: Infinity, ease: 'easeInOut' },
+                                            scale: { duration: 3, repeat: Infinity, ease: 'easeInOut' },
                                         }}
                                         className="mb-6"
                                     >
@@ -324,12 +367,12 @@ const AnimatedLoginRegister: React.FC = () => {
                                             <Sparkles className="w-16 h-16 mx-auto mb-4 drop-shadow-lg" />
                                             <motion.div
                                                 animate={{ scale: [0, 1, 0] }}
-                                                transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
+                                                transition={{ duration: 2, repeat: Infinity, ease: 'easeInOut' }}
                                                 className="absolute -top-2 -right-2 w-4 h-4 bg-yellow-300 rounded-full"
                                             />
                                             <motion.div
                                                 animate={{ scale: [0, 1, 0] }}
-                                                transition={{ duration: 2, repeat: Infinity, ease: "easeInOut", delay: 0.5 }}
+                                                transition={{ duration: 2, repeat: Infinity, ease: 'easeInOut', delay: 0.5 }}
                                                 className="absolute -bottom-2 -left-2 w-3 h-3 bg-blue-300 rounded-full"
                                             />
                                         </div>
@@ -378,7 +421,6 @@ const AnimatedLoginRegister: React.FC = () => {
                             )}
                         </AnimatePresence>
 
-                        {/* Transition loading state */}
                         {isTransitioning && (
                             <motion.div
                                 initial={{ opacity: 0, scale: 0.8 }}
@@ -388,13 +430,13 @@ const AnimatedLoginRegister: React.FC = () => {
                             >
                                 <motion.div
                                     animate={{ rotate: 360 }}
-                                    transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
+                                    transition={{ duration: 1, repeat: Infinity, ease: 'linear' }}
                                     className="w-16 h-16 border-4 border-white border-t-transparent rounded-full mx-auto mb-4"
                                 />
                                 <h3 className="text-2xl font-bold">Switching...</h3>
                                 <motion.div
                                     animate={{ width: ['0%', '100%'] }}
-                                    transition={{ duration: 1.2, ease: "easeInOut" }}
+                                    transition={{ duration: 1.2, ease: 'easeInOut' }}
                                     className="h-1 bg-white/50 rounded-full mt-4 mx-auto max-w-32"
                                 />
                             </motion.div>
@@ -403,8 +445,7 @@ const AnimatedLoginRegister: React.FC = () => {
 
                     {/* Form Section */}
                     <div className="w-full flex">
-                        <div className={`w-1/2 flex items-center justify-center p-8 z-0 transition-all duration-800 ${isLogin ? 'order-last' : 'order-first'
-                            } ${isTransitioning ? 'opacity-30' : 'opacity-100'}`}>
+                        <div className={`w-1/2 flex items-center justify-center p-8 z-0 transition-all duration-800 ${isLogin ? 'order-last' : 'order-first'} ${isTransitioning ? 'opacity-30' : 'opacity-100'}`}>
                             <AnimatePresence mode="wait">
                                 {!isTransitioning && (
                                     <motion.form
@@ -435,6 +476,8 @@ const AnimatedLoginRegister: React.FC = () => {
                                                         placeholder="Full Name"
                                                         value={formData.name}
                                                         onChange={handleInputChange}
+                                                        required
+                                                        minLength={2}
                                                         className="w-full pl-12 pr-4 py-4 border-2 border-gray-200 rounded-xl focus:outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/20 transition-all duration-300 bg-gray-50 focus:bg-white"
                                                         whileFocus={{ scale: 1.02 }}
                                                         transition={{ duration: 0.2 }}
@@ -450,6 +493,7 @@ const AnimatedLoginRegister: React.FC = () => {
                                                     placeholder="Email Address"
                                                     value={formData.email}
                                                     onChange={handleInputChange}
+                                                    required
                                                     className="w-full pl-12 pr-4 py-4 border-2 border-gray-200 rounded-xl focus:outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/20 transition-all duration-300 bg-gray-50 focus:bg-white"
                                                     whileFocus={{ scale: 1.02 }}
                                                     transition={{ duration: 0.2 }}
@@ -464,6 +508,8 @@ const AnimatedLoginRegister: React.FC = () => {
                                                     placeholder="Password"
                                                     value={formData.password}
                                                     onChange={handleInputChange}
+                                                    required
+                                                    minLength={isLogin ? 1 : 6}
                                                     className="w-full pl-12 pr-12 py-4 border-2 border-gray-200 rounded-xl focus:outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/20 transition-all duration-300 bg-gray-50 focus:bg-white"
                                                     whileFocus={{ scale: 1.02 }}
                                                     transition={{ duration: 0.2 }}
@@ -488,6 +534,7 @@ const AnimatedLoginRegister: React.FC = () => {
                                                         placeholder="Confirm Password"
                                                         value={formData.confirmPassword}
                                                         onChange={handleInputChange}
+                                                        required
                                                         className="w-full pl-12 pr-12 py-4 border-2 border-gray-200 rounded-xl focus:outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/20 transition-all duration-300 bg-gray-50 focus:bg-white"
                                                         whileFocus={{ scale: 1.02 }}
                                                         transition={{ duration: 0.2 }}
@@ -505,6 +552,16 @@ const AnimatedLoginRegister: React.FC = () => {
                                             )}
                                         </div>
 
+                                        {formError && (
+                                            <motion.p
+                                                initial={{ opacity: 0, y: -5 }}
+                                                animate={{ opacity: 1, y: 0 }}
+                                                className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2 mt-4"
+                                            >
+                                                {formError}
+                                            </motion.p>
+                                        )}
+
                                         {isLogin && (
                                             <motion.div variants={itemVariants} className="text-right mt-4">
                                                 <motion.a
@@ -520,9 +577,9 @@ const AnimatedLoginRegister: React.FC = () => {
                                         <motion.button
                                             variants={itemVariants}
                                             type="submit"
-                                            disabled={isLoading}
+                                            disabled={isSubmitting}
                                             className="w-full mt-6 py-4 bg-gradient-to-r from-blue-500 via-blue-600 to-blue-600 text-white rounded-xl font-semibold shadow-lg hover:shadow-xl disabled:opacity-70 disabled:cursor-not-allowed transition-all duration-300 relative overflow-hidden group"
-                                            whileHover={{ scale: 1.02, boxShadow: "0 20px 25px -5px rgba(59, 130, 246, 0.3)" }}
+                                            whileHover={{ scale: 1.02, boxShadow: '0 20px 25px -5px rgba(59, 130, 246, 0.3)' }}
                                             whileTap={{ scale: 0.98 }}
                                         >
                                             <motion.div
@@ -532,10 +589,10 @@ const AnimatedLoginRegister: React.FC = () => {
                                                 transition={{ duration: 0.3 }}
                                             />
                                             <span className="relative z-10 flex items-center justify-center">
-                                                {isLoading ? (
+                                                {isSubmitting ? (
                                                     <motion.div
                                                         animate={{ rotate: 360 }}
-                                                        transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
+                                                        transition={{ duration: 1, repeat: Infinity, ease: 'linear' }}
                                                         className="w-6 h-6 border-2 border-white border-t-transparent rounded-full"
                                                     />
                                                 ) : (
@@ -581,7 +638,6 @@ const AnimatedLoginRegister: React.FC = () => {
                             </AnimatePresence>
                         </div>
 
-                        {/* Empty div to reserve space for animated panel */}
                         <div className="w-1/2" />
                     </div>
                 </motion.div>
@@ -604,11 +660,9 @@ const AnimatedLoginRegister: React.FC = () => {
                             transition={{ duration: 0.3 }}
                             className="bg-white rounded-3xl p-8 max-w-md w-full shadow-2xl relative overflow-hidden"
                         >
-                            {/* Background decoration */}
                             <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-blue-500/10 to-blue-500/10 rounded-full -translate-y-16 translate-x-16"></div>
                             <div className="absolute bottom-0 left-0 w-24 h-24 bg-gradient-to-tr from-blue-500/10 to-blue-500/10 rounded-full translate-y-12 -translate-x-12"></div>
 
-                            {/* Close button */}
                             <motion.button
                                 onClick={() => setShowOtpModal(false)}
                                 className="absolute top-4 right-4 p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-full transition-colors"
@@ -619,17 +673,15 @@ const AnimatedLoginRegister: React.FC = () => {
                             </motion.button>
 
                             <div className="text-center relative z-10">
-                                {/* Icon */}
                                 <motion.div
                                     initial={{ scale: 0 }}
                                     animate={{ scale: 1 }}
-                                    transition={{ delay: 0.2, type: "spring", stiffness: 200 }}
+                                    transition={{ delay: 0.2, type: 'spring', stiffness: 200 }}
                                     className="w-20 h-20 bg-gradient-to-r from-blue-500 to-blue-600 rounded-full flex items-center justify-center mx-auto mb-6 shadow-lg"
                                 >
                                     <Mail className="w-10 h-10 text-white" />
                                 </motion.div>
 
-                                {/* Title */}
                                 <motion.h3
                                     initial={{ opacity: 0, y: 20 }}
                                     animate={{ opacity: 1, y: 0 }}
@@ -639,7 +691,6 @@ const AnimatedLoginRegister: React.FC = () => {
                                     Verify Your Email
                                 </motion.h3>
 
-                                {/* Description */}
                                 <motion.p
                                     initial={{ opacity: 0, y: 20 }}
                                     animate={{ opacity: 1, y: 0 }}
@@ -651,24 +702,24 @@ const AnimatedLoginRegister: React.FC = () => {
                                     <span className="font-semibold text-blue-600">{formData.email}</span>
                                 </motion.p>
 
-                                {/* OTP Input */}
                                 <motion.div
                                     initial={{ opacity: 0, y: 20 }}
                                     animate={{ opacity: 1, y: 0 }}
                                     transition={{ delay: 0.5 }}
-                                    className="flex justify-center space-x-3 mb-6"
+                                    className="flex justify-center space-x-3 mb-4"
                                 >
                                     {otp.map((digit, index) => (
                                         <motion.input
                                             key={index}
-                                            ref={(el: any) => (otpRefs.current[index] = el)}
+                                            ref={(el: HTMLInputElement | null) => { if (el) otpRefs.current[index] = el; }}
                                             type="text"
+                                            inputMode="numeric"
                                             maxLength={1}
                                             value={digit}
                                             onChange={(e) => handleOtpChange(index, e.target.value)}
                                             onKeyDown={(e) => handleOtpKeyDown(index, e)}
                                             className={`w-12 h-12 text-center text-xl font-bold border-2 rounded-xl focus:outline-none transition-all duration-300 ${verificationStatus === 'error'
-                                                ? 'border-blue-500 bg-blue-50'
+                                                ? 'border-red-500 bg-red-50'
                                                 : verificationStatus === 'success'
                                                     ? 'border-green-500 bg-green-50'
                                                     : 'border-gray-200 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/20'
@@ -679,21 +730,25 @@ const AnimatedLoginRegister: React.FC = () => {
                                     ))}
                                 </motion.div>
 
-                                {/* Timer */}
+                                {otpError && (
+                                    <p className="text-sm text-red-600 mb-3">{otpError}</p>
+                                )}
+
                                 <motion.div
                                     initial={{ opacity: 0 }}
                                     animate={{ opacity: 1 }}
                                     transition={{ delay: 0.6 }}
                                     className="mb-6"
                                 >
-                                    {otpTimer > 0 ? (
+                                    {!canResend ? (
                                         <p className="text-sm text-gray-500">
                                             Resend code in <span className="font-semibold text-blue-600">{otpTimer}s</span>
                                         </p>
                                     ) : (
                                         <motion.button
                                             onClick={handleResendOtp}
-                                            className="text-sm text-blue-600 hover:text-blue-700 font-semibold flex items-center justify-center mx-auto transition-colors"
+                                            disabled={resendMutation.isPending}
+                                            className="text-sm text-blue-600 hover:text-blue-700 font-semibold flex items-center justify-center mx-auto transition-colors disabled:opacity-50"
                                             whileHover={{ scale: 1.05 }}
                                             whileTap={{ scale: 0.95 }}
                                         >
@@ -703,7 +758,6 @@ const AnimatedLoginRegister: React.FC = () => {
                                     )}
                                 </motion.div>
 
-                                {/* Verify Button */}
                                 <motion.button
                                     initial={{ opacity: 0, y: 20 }}
                                     animate={{ opacity: 1, y: 0 }}
@@ -713,7 +767,7 @@ const AnimatedLoginRegister: React.FC = () => {
                                     className={`w-full py-4 rounded-xl font-semibold transition-all duration-300 relative overflow-hidden ${verificationStatus === 'success'
                                         ? 'bg-green-500 text-white'
                                         : verificationStatus === 'error'
-                                            ? 'bg-blue-500 text-white'
+                                            ? 'bg-red-500 text-white'
                                             : 'bg-gradient-to-r from-blue-500 to-blue-600 text-white hover:from-blue-600 hover:to-blue-700 disabled:opacity-50 disabled:cursor-not-allowed'
                                         }`}
                                     whileHover={verificationStatus === 'idle' ? { scale: 1.02 } : {}}
@@ -722,7 +776,7 @@ const AnimatedLoginRegister: React.FC = () => {
                                     {isVerifying ? (
                                         <motion.div
                                             animate={{ rotate: 360 }}
-                                            transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
+                                            transition={{ duration: 1, repeat: Infinity, ease: 'linear' }}
                                             className="w-6 h-6 border-2 border-white border-t-transparent rounded-full mx-auto"
                                         />
                                     ) : verificationStatus === 'success' ? (
@@ -748,7 +802,6 @@ const AnimatedLoginRegister: React.FC = () => {
                                     )}
                                 </motion.button>
 
-                                {/* Help text */}
                                 <motion.p
                                     initial={{ opacity: 0 }}
                                     animate={{ opacity: 1 }}
