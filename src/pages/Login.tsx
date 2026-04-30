@@ -32,6 +32,7 @@ const AnimatedLoginRegister: React.FC = () => {
     const [canResend, setCanResend] = useState<boolean>(false);
     const [verificationStatus, setVerificationStatus] = useState<VerificationStatus>('idle');
     const [formError, setFormError] = useState<string | null>(null);
+    const [loginInvalidCreds, setLoginInvalidCreds] = useState<boolean>(false);
     const [otpError, setOtpError] = useState<string | null>(null);
 
     const [formData, setFormData] = useState<FormData>({
@@ -67,6 +68,7 @@ const AnimatedLoginRegister: React.FC = () => {
             [e.target.name]: e.target.value,
         }));
         setFormError(null);
+        setLoginInvalidCreds(false);
     };
 
     const handleOtpChange = (index: number, value: string) => {
@@ -101,6 +103,7 @@ const AnimatedLoginRegister: React.FC = () => {
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
         setFormError(null);
+        setLoginInvalidCreds(false);
 
         if (isLogin) {
             loginMutation.mutate(
@@ -112,6 +115,9 @@ const AnimatedLoginRegister: React.FC = () => {
                         if (ax.response?.data?.code === 'NOT_VERIFIED') {
                             openOtpModal();
                             return;
+                        }
+                        if (ax.response?.status === 401) {
+                            setLoginInvalidCreds(true);
                         }
                         setFormError(
                             ax.response?.data?.message ||
@@ -195,6 +201,7 @@ const AnimatedLoginRegister: React.FC = () => {
     const handleToggle = () => {
         setIsTransitioning(true);
         setFormError(null);
+        setLoginInvalidCreds(false);
         setTimeout(() => {
             setIsLogin((prev) => !prev);
             setTimeout(() => setIsTransitioning(false), 400);
@@ -559,6 +566,19 @@ const AnimatedLoginRegister: React.FC = () => {
                                                 className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2 mt-4"
                                             >
                                                 {formError}
+                                                {isLogin && loginInvalidCreds && (
+                                                    <>
+                                                        {' '}
+                                                        <button
+                                                            type="button"
+                                                            onClick={handleToggle}
+                                                            disabled={isTransitioning}
+                                                            className="ml-1 text-blue-600 font-semibold underline hover:text-blue-700 disabled:opacity-50"
+                                                        >
+                                                            Register instead?
+                                                        </button>
+                                                    </>
+                                                )}
                                             </motion.p>
                                         )}
 

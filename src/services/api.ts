@@ -2,8 +2,9 @@ import axios, { AxiosError, type InternalAxiosRequestConfig } from "axios";
 import { useAuthStore } from "../store/authStore";
 
 // Empty string = same origin as the page (uses Vite proxy in dev). Set VITE_API_URL only when calling a separate-origin backend directly.
-export const API_BASE_URL = "https://chat-application-backend-b794.onrender.com";
-
+export const API_BASE_URL =
+    import.meta.env.VITE_API_URL || "http://localhost:5000";
+    
 const axiosInstance = axios.create({
     baseURL: API_BASE_URL,
     timeout: 10000,
